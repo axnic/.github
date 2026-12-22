@@ -30,6 +30,7 @@ locals {
     # go / pulumi repos set their own `type`; only pi_extension is rendered by
     # the profile templates. base-module repos have no `type`, so tag them "other".
     module.rtunk.project_info,
+    merge(module.la_boiste.project_info, { type = "other" }),
     module.pulumi_garage.project_info,
     module.pulumi_pocket_id.project_info,
     merge(module.medieval_claude.project_info, { type = "other" }),
@@ -61,6 +62,31 @@ module "rtunk" {
   workflow_groups  = ["core", "go", "security", "release:go", "wiki", "oss"]
   # 1 USD/month: decided by the owner
   pr_agent = { monthly_budget_usd = 1 }
+}
+
+# ---------------------------------------------------------------------------
+# la-boiste — Code agents in a sealed container, reached over SSH, adopted via imports.tf.
+# ---------------------------------------------------------------------------
+module "la_boiste" {
+  source    = "../modules/repository/go"
+  providers = { github = github, toml = toml }
+
+  name        = "la-boiste"
+  description = "Code agents in a sealed container, reached over SSH. Local and free."
+  features    = ["issues"]
+
+  ci_workflow = "merge_group,pull_request,push.qa.yaml"
+
+  # Central CI callers. No release group: the release workflow is written by hand in the repository
+  # (goreleaser with the zig compiler of the darwin/arm64 build).
+  # TODO(owner): set required_status_checks after the first PR run (see AGENTS.md).
+  terraform_app_id = var.github_app_id
+  workflow_groups  = ["core", "go", "security", "oss"]
+  # CodeQL does not analyze the experimentations: they are not shipped.
+  workflow_params = {
+    scan_paths_ignore = ["docs/experimentations"]
+  }
+  # TODO(owner): set pr_agent.monthly_budget_usd (never set a budget by default)
 }
 
 # ---------------------------------------------------------------------------

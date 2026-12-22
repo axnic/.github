@@ -18,6 +18,19 @@ import {
 }
 
 import {
+  to = module.la_boiste.module.base.github_repository.this
+  id = "la-boiste"
+}
+import {
+  to = module.la_boiste.module.base.github_branch_default.this
+  id = "la-boiste"
+}
+import {
+  to = module.la_boiste.module.base.github_repository_dependabot_security_updates.this
+  id = "la-boiste"
+}
+
+import {
   to = module.pulumi_garage.module.base.github_repository.this
   id = "pulumi-garage"
 }
