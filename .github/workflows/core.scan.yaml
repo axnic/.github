@@ -14,7 +14,8 @@
 # code-scanning results (security-events: write).
 #
 # Inputs:
-#   languages  string, default '["go"]' — JSON array of CodeQL languages
+#   languages     string, default '["go"]' — JSON array of CodeQL languages
+#   paths-ignore  string, default '[]' — JSON array of paths that CodeQL skips
 # Secrets:     none
 # Permissions: the caller must grant `contents: read`, `security-events: write`, `actions: read`
 #
@@ -49,6 +50,10 @@ on:
         description: JSON array of CodeQL languages to analyze.
         type: string
         default: '["go"]'
+      paths-ignore:
+        description: JSON array of paths that CodeQL does not analyze.
+        type: string
+        default: '[]'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -87,6 +92,8 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           queries: security-and-quality
+          # A JSON array is a valid YAML flow sequence.
+          config: 'paths-ignore: ${{ inputs.paths-ignore }}'
 
       - name: 🏗️ Autobuild
         uses: github/codeql-action/autobuild@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2

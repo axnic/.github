@@ -68,6 +68,7 @@ run = "commitlint --verbose"
 
 **Settings** (`workflow_params`): `scan_cron` (default `0 6 * * *`), `scan_languages` (CodeQL languages,
 central default `["go"]`: set it for any other language, e.g. `["javascript-typescript"]`),
+`scan_paths_ignore` (paths that CodeQL skips, e.g. `["docs/experimentations"]`),
 `review_model`, `review_fallback_model`.
 
 Prerequisites and constraints:

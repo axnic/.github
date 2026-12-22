@@ -278,7 +278,7 @@ variable "custom_workflows" {
 }
 
 # modules/workflows var.settings (crons, path filters, central workflow inputs:
-# scan_languages, go_os, go_paths,
+# scan_languages, scan_paths_ignore, go_os, go_paths,
 # stale_days, review_model, e2e_commit_subject, e2e_readme_path, ...). Typed and
 # validated there; the key check below catches typos, which an object
 # conversion would silently drop.
@@ -291,7 +291,7 @@ variable "workflow_params" {
   validation {
     condition = alltrue([
       for k in keys(var.workflow_params) : contains([
-        "go_paths", "go_os", "review_model", "review_fallback_model", "scan_cron", "scan_languages",
+        "go_paths", "go_os", "review_model", "review_fallback_model", "scan_cron", "scan_languages", "scan_paths_ignore",
         "stale_cron", "stale_days", "stale_close_days",
         "audit_cron", "osv_cron", "scorecard_cron", "welcome_message", "pulumi_sdks", "e2e_sync_cron",
         "e2e_readme_path", "e2e_commit_subject", "wiki_docs_dir", "extension_archive", "npm_dir", "npm_commit_version", "npm_commit_message",

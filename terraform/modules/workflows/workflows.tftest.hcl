@@ -921,3 +921,17 @@ run "release_npm_version_message_per_format" {
     error_message = "the version commit message must follow the commit format"
   }
 }
+
+run "scan_paths_ignore_override" {
+  command = plan
+
+  variables {
+    workflow_groups = ["core"]
+    settings        = { scan_paths_ignore = ["docs/experimentations"] }
+  }
+
+  assert {
+    condition     = strcontains(github_repository_file.caller["pull_request,push,schedule.scan.yaml"].content, "paths-ignore: \"[\\\"docs/experimentations\\\"]\"\n")
+    error_message = "core.scan must receive the ignored paths as a JSON array string"
+  }
+}

@@ -23,6 +23,7 @@ Caller `pull_request,push,schedule.scan.yaml`: `pull_request`, `push` to the def
 | Input       | Type   | Default    | Notes                                  |
 | ----------- | ------ | ---------- | -------------------------------------- |
 | `languages` | string | `["go"]`   | JSON array of CodeQL languages.        |
+| `paths-ignore` | string | `[]` | JSON array of paths that CodeQL skips. |
 
 ## Secrets
 

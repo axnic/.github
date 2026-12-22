@@ -146,8 +146,9 @@ variable "settings" {
     review_model          = optional(string) # input `model`
     review_fallback_model = optional(string) # input `fallback-model`
     # core.scan
-    scan_cron      = optional(string, "0 6 * * *")
-    scan_languages = optional(list(string)) # input `languages`
+    scan_cron         = optional(string, "0 6 * * *")
+    scan_languages    = optional(list(string)) # input `languages`
+    scan_paths_ignore = optional(list(string)) # input `paths-ignore`
     # issues.stale
     stale_cron       = optional(string, "30 1 * * *")
     stale_days       = optional(number) # input `days-before-stale`
