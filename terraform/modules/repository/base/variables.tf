@@ -188,6 +188,19 @@ variable "labels" {
   default     = {}
 }
 
+# Enforcement of the main branch ruleset: "active", or "disabled" for a repository that still pushes
+# directly to main without protection.
+variable "ruleset_enforcement" {
+  type        = string
+  description = "Enforcement of the main branch ruleset: active or disabled."
+  default     = "active"
+
+  validation {
+    condition     = contains(["active", "disabled"], var.ruleset_enforcement)
+    error_message = "ruleset_enforcement must be active or disabled."
+  }
+}
+
 # ── Ruleset bypass actors ──────────────────────────────────────────────────────
 
 # Actors allowed to bypass the main branch ruleset entirely.

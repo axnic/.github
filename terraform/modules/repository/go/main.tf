@@ -15,6 +15,7 @@ module "base" {
   labels                       = var.labels
 
   ruleset_bypass_actors = var.ruleset_bypass_actors
+  ruleset_enforcement   = var.ruleset_enforcement
   terraform_app_id      = var.terraform_app_id
   terraform_app_bypass  = var.terraform_app_bypass
 

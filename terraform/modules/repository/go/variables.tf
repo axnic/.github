@@ -130,6 +130,12 @@ variable "labels" {
 
 # ── Ruleset bypass actors ──────────────────────────────────────────────────────
 
+variable "ruleset_enforcement" {
+  type        = string
+  description = "Enforcement of the main branch ruleset: active or disabled."
+  default     = "active"
+}
+
 variable "ruleset_bypass_actors" {
   type = list(object({
     actor_id    = number

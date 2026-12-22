@@ -82,6 +82,8 @@ module "la_boiste" {
   # TODO(owner): set required_status_checks after the first PR run (see AGENTS.md).
   terraform_app_id = var.github_app_id
   workflow_groups  = ["core", "go", "security", "oss"]
+  # main is not protected for now: the owner pushes directly to it.
+  ruleset_enforcement = "disabled"
   # CodeQL does not analyze the experimentations: they are not shipped.
   workflow_params = {
     scan_paths_ignore = ["docs/experimentations"]

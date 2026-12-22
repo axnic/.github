@@ -138,7 +138,7 @@ resource "github_repository_ruleset" "main" {
   name        = "main"
   repository  = github_repository.this.name
   target      = "branch"
-  enforcement = "active"
+  enforcement = var.ruleset_enforcement
 
   conditions {
     ref_name {
