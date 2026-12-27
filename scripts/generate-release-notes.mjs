@@ -33,7 +33,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 export const SUMMARY_PLACEHOLDER =
-  "<!-- SUMMARY_PLACEHOLDER: Replace this comment with a concise 2-4 sentence summary of the most important user-facing changes. -->";
+  "<!-- SUMMARY_PLACEHOLDER: Replace this comment with the summary and the sections of the notes (see prompts/release-notes.md). -->";
 
 /** Commit-type symbol -> marker shown in the changelog. */
 const PREFIXES = {
@@ -148,7 +148,7 @@ export function isBot(login) {
   return /\[bot\]$/i.test(login ?? "");
 }
 
-/** Builds one bullet of the Changes section; the description is always a code span. */
+/** Builds one bullet of the Changelog section; the description is always a code span. */
 export function buildChangeLine({ prefix, scope, description, breaking }, pr) {
   // A description holding backticks needs a double-backtick span, padded with a space (CommonMark
   // strips it) so a backtick at either end can't merge with the delimiter.
@@ -204,15 +204,48 @@ export function generateReleaseNotes(version, commits, prBySha, opts = {}) {
     if (pr && !entry.prs.some((p) => p.number === pr.number)) entry.prs.push({ number: pr.number, url: pr.url });
   }
 
-  const sections = [`## What's new in v${version}`, "", SUMMARY_PLACEHOLDER, "", "### ▸ Changes", "", ...changeLines];
-  if (contribMap.size > 0) sections.push("", buildContributorsSection([...contribMap.values()]));
-  if (opts.repo && opts.prevTag) {
-    sections.push(
-      "",
-      `**Full Changelog**: https://github.com/${opts.repo}/compare/${opts.prevTag}...v${version}`,
-    );
+  const parts = {
+    version,
+    summary: SUMMARY_PLACEHOLDER,
+    changelog: ["<details>", "<summary><h3>Changelog</h3></summary>", "", ...changeLines, "", "</details>"].join("\n"),
+    contributors: contribMap.size > 0 ? buildContributorsSection([...contribMap.values()]) : "",
+    compare:
+      opts.repo && opts.prevTag
+        ? `**Full Changelog**: https://github.com/${opts.repo}/compare/${opts.prevTag}...v${version}`
+        : "",
+  };
+  return renderTemplate(opts.template ?? DEFAULT_TEMPLATE, parts);
+}
+
+/**
+ * The layout of the release notes. A repository replaces it with its own file (the `template-file`
+ * of release.prepare): the placeholders are `{{version}}`, `{{summary}}` (the text of the model: summary, callouts and sections),
+ * `{{changelog}}` (the collapsed list of the commits), `{{contributors}}` and `{{compare}}` (the
+ * Full Changelog link). A section with no content (no
+ * contributors, no previous tag) is dropped with the blank line that follows it.
+ */
+export const DEFAULT_TEMPLATE = `## What's new in v{{version}}
+
+{{summary}}
+
+{{changelog}}
+
+{{contributors}}
+
+{{compare}}
+`;
+
+const PLACEHOLDERS = ["version", "summary", "changelog", "contributors", "compare"];
+
+/** Fills a template. An unknown `{{name}}` is an error: a typo must not reach a release. */
+export function renderTemplate(template, parts) {
+  for (const [, name] of template.matchAll(/\{\{(\w+)\}\}/g)) {
+    if (!PLACEHOLDERS.includes(name)) throw new Error(`unknown placeholder {{${name}}} in the template (${PLACEHOLDERS.join(", ")})`);
   }
-  return sections.join("\n") + "\n";
+  const out = template
+    .replace(/^\{\{(\w+)\}\}\n(?:\n)?/gm, (m, name) => (parts[name] ? `${parts[name]}\n${m.endsWith("\n\n") ? "\n" : ""}` : ""))
+    .replace(/\{\{(\w+)\}\}/g, (_, name) => parts[name]);
+  return out.replace(/\n{3,}/g, "\n\n").replace(/\n*$/, "\n");
 }
 
 /**
@@ -251,11 +284,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       output: { type: "string" },
       "context-output": { type: "string" },
       "commit-format": { type: "string", default: "" },
+      template: { type: "string" },
     },
   });
   if (!args.version || !args["commits-file"] || !args.output) {
     console.error(
-      "Usage: node generate-release-notes.mjs --version <v> --commits-file <path> --output <path> [--prs-file <path>] [--repo <owner/repo> --prev-tag <tag>] [--commit-format gitsym|cc|gitmoji]",
+      "Usage: node generate-release-notes.mjs --version <v> --commits-file <path> --output <path> [--prs-file <path>] [--repo <owner/repo> --prev-tag <tag>] [--commit-format gitsym|cc|gitmoji] [--template <path>]",
     );
     process.exit(1);
   }
@@ -274,7 +308,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   writeFileSync(
     args.output,
-    generateReleaseNotes(args.version, commits, prBySha, { repo: args.repo, prevTag: args["prev-tag"], format: args["commit-format"] }),
+    generateReleaseNotes(args.version, commits, prBySha, {
+      repo: args.repo,
+      prevTag: args["prev-tag"],
+      format: args["commit-format"],
+      template: args.template ? readFileSync(args.template, "utf8") : undefined,
+    }),
   );
   if (args["context-output"]) writeFileSync(args["context-output"], buildLlmContext(commits, prBySha));
   console.log(`Deterministic release notes written to ${args.output} (${commits.length} commit(s))`);

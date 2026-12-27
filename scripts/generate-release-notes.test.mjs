@@ -152,3 +152,16 @@ test("parseSubject flags gitmoji breaking changes with ! or :boom:", () => {
   assert.equal(parseSubject(":boom: (api): Drop v1", "gitmoji").breaking, true);
   assert.equal(parseSubject(":sparkles: (api): Add it", "gitmoji").breaking, false);
 });
+
+test("renderTemplate: a repository template, an empty section is dropped, an unknown placeholder fails", async () => {
+  const { renderTemplate } = await import("./generate-release-notes.mjs");
+  const parts = { version: "1.0.0", summary: "S", changelog: "C", contributors: "", compare: "L" };
+  assert.equal(renderTemplate("# v{{version}}\n\n{{summary}}\n\n{{contributors}}\n\n{{compare}}\n", parts), "# v1.0.0\n\nS\n\nL\n");
+  assert.throws(() => renderTemplate("{{sumary}}\n", parts), /unknown placeholder/);
+});
+
+test("generateReleaseNotes: the changelog is a collapsed list", () => {
+  const commits = [{ sha: "a".repeat(40), subject: "+[x]: Add y", body: "", authorName: "Al", authorEmail: "" }];
+  const out = generateReleaseNotes("1.0.0", commits, new Map());
+  assert.match(out, /<details>\n<summary><h3>Changelog<\/h3><\/summary>\n\n- `✦ ❲x❳: Add y`\n\n<\/details>/);
+});

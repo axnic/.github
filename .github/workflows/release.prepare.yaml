@@ -26,9 +26,10 @@
 #        - scripts/generate-release-notes.mjs builds a deterministic draft from the commits since
 #          the previous tag (last stable tag for a stable release, last tag of any kind for a
 #          prerelease) and their pull requests;
-#        - the OpenRouter model env.OPENROUTER_MODEL writes the summary paragraph that replaces
-#          the draft's placeholder, with prompts/release-notes.md as system prompt. Only that
-#          paragraph comes from the model; the commit log and PR descriptions are data for it,
+#        - the OpenRouter model env.OPENROUTER_MODEL writes the text that replaces the draft's
+#          placeholder, with prompts/release-notes.md as system prompt (or the repository's
+#          prompt-file): a summary, then callouts and sections (Breaking changes, After the update,
+#          New, Changed, Fixed). Only that text comes from the model; the commit log and PR descriptions are data for it,
 #          and its output is never executed;
 #        - without OPENROUTER_API_KEY, or when the call or its answer is unusable, the
 #          deterministic draft is used as is: notes never block a release
@@ -59,7 +60,14 @@
 #   version     <version> without "v"
 #   prerelease  'true' | 'false' (string; compare with == 'true')
 # Secrets:
-#   OPENROUTER_API_KEY  optional — without it the notes stay deterministic
+#   OPENROUTER_API_KEY  optional — without it the notes stay deterministic. With `secrets: inherit`
+#                       a secret of the calling repository wins over the organisation's one of the
+#                       same name, so a repository can use its own key.
+# Repository settings (optional, in the calling repository):
+#   variable OPENROUTER_MODEL     the OpenRouter model id of the summary
+#   .github/release/prompt.md     the system prompt of the summary (input prompt-file)
+#   .github/release/template.md   the layout of the notes (input template-file); placeholders
+#                                 {{version}} {{summary}} {{changelog}} {{contributors}} {{compare}}
 # Permissions: the caller must grant `contents: write` (tag, draft release) and
 #              `pull-requests: read` (pull requests behind the commits, for the notes)
 # Mise tasks:  `ci` (required)
@@ -130,6 +138,14 @@ on:
         description: "Commit format the bump=auto and the release notes read: gitsym, cc (Conventional Commits) or gitmoji. Empty reads gitsym, then Conventional Commits."
         type: string
         default: ""
+      prompt-file:
+        description: "Path, in the calling repository, of the system prompt of the notes summary. Used when the file exists; otherwise the central prompts/release-notes.md."
+        type: string
+        default: .github/release/prompt.md
+      template-file:
+        description: "Path, in the calling repository, of the template of the release notes (placeholders {{version}}, {{summary}}, {{changelog}}, {{contributors}}, {{compare}}). Used when the file exists; otherwise the central layout."
+        type: string
+        default: .github/release/template.md
     outputs:
       tag:
         description: The pushed tag (v<version>).
@@ -168,7 +184,8 @@ jobs:
     env:
       # Cheap, fast model that follows a strict template; the task is a short summary of a few KB
       # of commit text, so a release costs a fraction of a cent. Any OpenRouter model id.
-      OPENROUTER_MODEL: deepseek/deepseek-v4-flash
+      # A repository sets its own with the variable OPENROUTER_MODEL (Settings > Variables).
+      OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL || 'deepseek/deepseek-v4-flash' }}
 
     steps:
       # Full history is needed for the tags and the release notes' commit range.
@@ -280,6 +297,28 @@ jobs:
             fs.writeFileSync(`${dir}/pr-data.json`, JSON.stringify(results));
             core.info(`Resolved PR data for ${shas.length} commit(s).`);
 
+      # The repository's own prompt and template, when its files exist. They come from the checked
+      # out default branch, like the code that `mise run ci` runs. The paths stay inside the checkout.
+      - name: 🗂️ Pick the prompt and the template
+        if: inputs.notes == ''
+        env:
+          PROMPT_FILE: ${{ inputs.prompt-file }}
+          TEMPLATE_FILE: ${{ inputs.template-file }}
+        run: |
+          pick() { # name, path, default
+            local p="$2"
+            if [[ -n "$p" && "$p" != /* && "$p" != *..* && -f "$p" && ! -L "$p" ]]; then
+              echo "::notice::Using $p as the $1 of the release notes."
+              echo "$p"
+            else
+              echo "$3"
+            fi
+          }
+          {
+            echo "NOTES_PROMPT=$(pick prompt "$PROMPT_FILE" "$CENTRAL/prompts/release-notes.md")"
+            echo "NOTES_TEMPLATE=$(pick template "$TEMPLATE_FILE" "")"
+          } >> "$GITHUB_ENV"
+
       - name: 📝 Generate deterministic release notes draft
         if: inputs.notes == ''
         env:
@@ -289,6 +328,7 @@ jobs:
           COMMIT_FORMAT: ${{ inputs.commit-format }}
         run: |
           node "$CENTRAL/scripts/generate-release-notes.mjs" \
+            ${NOTES_TEMPLATE:+--template "$NOTES_TEMPLATE"} \
             --version "$VERSION" \
             --commit-format "$COMMIT_FORMAT" \
             --commits-file "$NOTES_DIR/git-commits.txt" \
@@ -311,6 +351,11 @@ jobs:
         run: |
           cp "$NOTES_DIR/notes-draft.md" "$NOTES_DIR/release-notes.md"
 
+          if ! grep -q SUMMARY_PLACEHOLDER "$NOTES_DIR/notes-draft.md"; then
+            echo "::notice::The template has no {{summary}} - no summary is written."
+            exit 0
+          fi
+
           if [[ -z "$OPENROUTER_API_KEY" ]]; then
             echo "::notice::OPENROUTER_API_KEY is not set - using the deterministic release notes."
             exit 0
@@ -328,7 +373,7 @@ jobs:
 
           $(cat "$NOTES_DIR/notes-draft.md")"
 
-          jq -n --arg model "$OPENROUTER_MODEL" --rawfile system "$CENTRAL/prompts/release-notes.md" --arg user "$PROMPT" '{
+          jq -n --arg model "$OPENROUTER_MODEL" --rawfile system "$NOTES_PROMPT" --arg user "$PROMPT" '{
             model: $model,
             temperature: 0.2,
             max_tokens: 2000,
@@ -355,18 +400,22 @@ jobs:
             [[ $attempt -lt 3 ]] && sleep 5
           done
 
-          # A usable summary is one short paragraph: no heading, no fence, no leftover placeholder.
+          # A usable text starts with a paragraph (not a heading) and has no code fence, no leftover
+          # placeholder, and no heading but the ones of the prompt: the parts that the draft owns
+          # (Changelog, Contributors) must not come twice.
+          HEADINGS='^### (⚠ Breaking changes|➜ After the update|✦ New|◐ Changed|✔ Fixed|⛨ Security|✖ Removed|✱ Deprecated)$'
+          BAD_HEADING=$(grep -E '^#' <<<"$SUMMARY" | grep -vE "$HEADINGS" | head -1 || true)
           if [[ -z "$SUMMARY" ]]; then
             echo "::warning::OpenRouter gave no usable answer - using the deterministic release notes."
-          elif [[ ${#SUMMARY} -gt 1200 ]] || grep -qE '^(#|```)|SUMMARY_PLACEHOLDER' <<<"$SUMMARY"; then
-            echo "::warning::OpenRouter answer is not a plain summary paragraph - using the deterministic release notes. Answer starts with: $(head -c 300 <<<"$SUMMARY" | tr '\n' ' ')"
+          elif [[ ${#SUMMARY} -gt 6000 ]] || grep -qE '^```|SUMMARY_PLACEHOLDER' <<<"$SUMMARY" || [[ -n "$BAD_HEADING" ]] || [[ "$(head -c1 <<<"$SUMMARY")" == "#" ]]; then
+            echo "::warning::OpenRouter answer is not usable notes (too long, a fence, or an unexpected heading: ${BAD_HEADING:-none}) - using the deterministic release notes. Answer starts with: $(head -c 300 <<<"$SUMMARY" | tr '\n' ' ')"
           else
             # ENVIRON keeps backslashes in the summary literal (awk -v would interpret them).
             SUMMARY="$SUMMARY" awk '/SUMMARY_PLACEHOLDER/ { print ENVIRON["SUMMARY"]; next } { print }' \
               "$NOTES_DIR/notes-draft.md" > "$NOTES_DIR/release-notes.md"
             printf '\n---\n\n<sup>Summary written by %s via [OpenRouter](https://openrouter.ai)</sup>\n' \
               "$OPENROUTER_MODEL" >> "$NOTES_DIR/release-notes.md"
-            echo "::notice::Release notes summary written by ${OPENROUTER_MODEL}."
+            echo "::notice::Release notes text written by ${OPENROUTER_MODEL}."
           fi
 
       - name: 📋 Use manual release notes override
