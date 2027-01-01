@@ -53,7 +53,8 @@ constraints), see [Workflow-Groups](Workflow-Groups.md).
   the task also works alone.
 - **`ci` is an ordered chain, not a parallel dependency list.** Use an explicit sequence when a task
   reads the output of the previous one.
-- `ci:lint` must not run rtunk: rtunk already runs in its own job of `core.qa`.
+- `ci:lint` must not run rtunk: rtunk already runs in its own job of `core.qa`. A repository without
+  `.rtunk/rtunk.yaml` skips that job and runs its whole lint stack in `ci:lint` (for example `hk check --all`).
 
 ## Examples
 

@@ -73,7 +73,7 @@ central default `["go"]`: set it for any other language, e.g. `["javascript-type
 
 Prerequisites and constraints:
 
-- `.rtunk/rtunk.yaml` in the repository.
+- `.rtunk/rtunk.yaml` in the repository, or a `ci:lint` that runs the whole lint stack (for example hk).
 - `review` needs a **PR-Agent budget** (`pr_agent = { monthly_budget_usd = N }`, which creates the
   OpenRouter key): without it the caller is not generated, and requesting `core.review` explicitly is a plan
   error. The budget is the owner's decision. The commenters allowed to run commands come from the

@@ -11,7 +11,7 @@ requests, so a push is the merge commit).
 | Job          | What it does                                                                                                                                                                                                                                 |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ci-lint`    | Repository-specific linters through `mise run ci:lint`; skipped when the repository does not define that task.                                                                                                                               |
-| `rtunk`      | rtunk's lint stack (`.rtunk/rtunk.yaml`) through the `axnic/rtunk` action: changed files since the base on `pull_request`/`merge_group`, every file on `push`. Findings become annotations.                                                  |
+| `rtunk`      | rtunk's lint stack (`.rtunk/rtunk.yaml`) through the `axnic/rtunk` action: changed files since the base on `pull_request`/`merge_group`, every file on `push`. Findings become annotations. Skipped when the repository has no `.rtunk/rtunk.yaml`.                                                  |
 | `commitlint` | The commit convention on every commit of the pull request (`mise run ci:commitlint`). Skipped for Dependabot pull requests, not for Renovate's (its commits follow the convention). On `push`, only the last commit (`--last`) is validated. |
 
 The mode is derived from the caller's event (`github.event_name`); there is no input.
@@ -73,6 +73,8 @@ This repository calls it with a local reference: `uses: ./.github/workflows/core
 
 - When a repository has no `ci:lint` task, the `Lint` job still runs and shows green: only its steps are
   skipped.
+- When a repository has no `.rtunk/rtunk.yaml`, the `rtunk` job still runs and shows green: only its check is
+  skipped. Such a repository runs its whole lint stack in `ci:lint`.
 - The `rtunk` job uses the `axnic/rtunk@main` action, not a SHA pin.
 - Dependabot pull requests skip `commitlint` because their own commit messages never follow the
   convention; only the last commit is validated on `push`. Renovate's are not skipped: its commits follow

@@ -11,7 +11,8 @@
 #                 repository does not define that task
 #   rtunk       — rtunk's lint stack (.rtunk/rtunk.yaml) through the axnic/rtunk action:
 #                 changed files since the base on pull_request/merge_group, every file on push.
-#                 Findings become annotations
+#                 Findings become annotations. Skipped when the repository has no
+#                 .rtunk/rtunk.yaml (it runs its lint stack in ci:lint, with hk for example)
 #   commitlint  — commit convention on every commit of the PR (`mise run ci:commitlint`).
 #                 Skipped for Dependabot PRs: its own commit messages never follow the
 #                 convention; on push only the last commit (--last) is validated
@@ -89,7 +90,7 @@ jobs:
         run: mise run ci:lint
 
   # ---------------------------------------------------------------------------
-  # rtunk — rtunk checks the repository through its GitHub Action
+  # rtunk — rtunk checks the repository through its GitHub Action, only if it has a configuration
   # ---------------------------------------------------------------------------
   rtunk:
     name: 🧹 rtunk
@@ -105,6 +106,7 @@ jobs:
           fetch-depth: 0
 
       - name: 🧹 Run rtunk check
+        if: hashFiles('.rtunk/rtunk.yaml') != ''
         uses: axnic/rtunk@main
         with:
           check-mode: ${{ github.event_name == 'push' && 'all' || 'changed-since-base' }}
